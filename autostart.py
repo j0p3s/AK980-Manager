@@ -16,6 +16,14 @@ NO_WINDOW = 0x08000000
 STARTUP_FLAG = '--startup'                      # passed by the task: the window starts minimised
 
 
+def _dbg(where, exc):
+    try:
+        import debuglog
+        debuglog.error('autostart: ' + where, exc)
+    except Exception:
+        pass
+
+
 def is_admin():
     try:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
@@ -65,7 +73,8 @@ def _schtasks(*args):
 def exists():
     try:
         return _schtasks('/Query', '/TN', TASK).returncode == 0
-    except Exception:
+    except Exception as e:
+        _dbg('schtasks query', e)
         return False
 
 
@@ -78,16 +87,16 @@ def configured_target():
         import re
         m = re.search(r'<Command>(.*?)</Command>', r.stdout, re.S)
         return m.group(1).strip().strip('"') if m else None
-    except Exception:
+    except Exception as e:
+        _dbg('schtasks query /XML', e)
         return None
 
 
 def _run_elevated(args):
-    """Run schtasks with the given argument string; if we are not admin, show one UAC prompt. Returns the exit code."""
+    """Run schtasks with the given list of arguments (never a joined string); if we are not admin, show one UAC prompt. Returns the exit code."""
     if is_admin():
-        r = subprocess.run('schtasks ' + args, capture_output=True, text=True, errors='replace', creationflags=NO_WINDOW)
-        return r.returncode
-    ps = "(Start-Process schtasks.exe -ArgumentList '%s' -Verb RunAs -Wait -PassThru -WindowStyle Hidden).ExitCode" % args.replace("'", "''")
+        return _schtasks(*args).returncode
+    ps = "(Start-Process schtasks.exe -ArgumentList '%s' -Verb RunAs -Wait -PassThru -WindowStyle Hidden).ExitCode" % subprocess.list2cmdline(args).replace("'", "''")
     r = subprocess.run(['powershell', '-NoProfile', '-Command', ps], capture_output=True, text=True, errors='replace', creationflags=NO_WINDOW)
     if r.returncode != 0 or not r.stdout.strip():      # UAC declined or PowerShell failed
         return -1
@@ -104,7 +113,7 @@ def enable():
     path = os.path.join(data, 'autostart.xml')
     with open(path, 'w', encoding='utf-16') as f:
         f.write(_xml())
-    code = _run_elevated('/Create /TN "%s" /XML "%s" /F' % (TASK, path))
+    code = _run_elevated(['/Create', '/TN', TASK, '/XML', path, '/F'])
     ok = exists()
     try:
         os.remove(path)
@@ -119,7 +128,7 @@ def disable():
     """Remove the task. Returns (ok, message)."""
     if not exists():
         return True, 'Start with Windows is off.'
-    code = _run_elevated('/Delete /TN "%s" /F' % TASK)
+    code = _run_elevated(['/Delete', '/TN', TASK, '/F'])
     if exists():
         return False, 'Not removed (the administrator prompt was declined; code %s).' % code
     return True, 'Start with Windows is off.'

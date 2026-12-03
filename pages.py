@@ -69,7 +69,14 @@ def load_json(path, default):
     try:
         with open(path, encoding='utf-8') as f:
             data = json.load(f)
-    except Exception:
+    except FileNotFoundError:
+        return default
+    except Exception as e:                  # a damaged settings file: say so in the debug log instead of silently using the default
+        try:
+            import debuglog
+            debuglog.error('load_json %s' % path, e)
+        except Exception:
+            pass
         return default
     return data if default is None or isinstance(data, type(default)) else default
 
@@ -1859,8 +1866,11 @@ class SystemPage(Page):
         except ValueError as e:
             messagebox.showerror('Restore', 'Cannot use this file: %s.' % e)
             return
-        if not messagebox.askyesno('Restore', 'Replace your settings with the %d files of this backup?\n\nThe program closes afterwards; start it '
-                                   'again to use them.' % n):
+        risky = backup.launching_actions(f)
+        warn = ('\n\nThis backup has keys that open programs or files on this PC:\n%s%s\nOnly restore it if you trust where it came from.'
+                % ('\n'.join(risky[:6]), '\n...' if len(risky) > 6 else '')) if risky else ''
+        if not messagebox.askyesno('Restore', 'Replace your settings with the %d files of this backup?%s\n\nThe program closes afterwards; start it '
+                                   'again to use them.' % (n, warn)):
             return
         try:
             backup.restore(f)
