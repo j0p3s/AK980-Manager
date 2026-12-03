@@ -141,7 +141,7 @@ def release_info(tag=None):
 def notes_for_language(body, language):
     """The part of release notes in `language`. Notes may carry one section per language, each started by an HTML comment line such as
     <!-- lang: Português --> (invisible on GitHub); the text before the first marker is English. Without markers the whole text comes back.
-    Markdown bold markers are dropped, as the notes are shown in a plain message box."""
+    Markdown bold markers, heading marks and backticks are dropped, as the notes are shown in a plain message box."""
     parts, cur = {'English': []}, 'English'
     for line in (body or '').replace('\r\n', '\n').split('\n'):
         m = re.match(r'\s*<!--\s*lang:\s*(.+?)\s*-->\s*$', line)
@@ -151,7 +151,8 @@ def notes_for_language(body, language):
             continue
         parts.setdefault(cur, []).append(line)
     text = '\n'.join(parts.get(language) or parts['English']).strip() or (body or '').strip()
-    return text.replace('**', '')
+    text = re.sub(r'(?m)^#{1,6}\s*', '', text)          # '## Heading' -> 'Heading'
+    return text.replace('**', '').replace('`', '')
 
 
 def is_newer(tag, version):

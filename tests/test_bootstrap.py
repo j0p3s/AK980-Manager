@@ -119,5 +119,16 @@ class PackageSpecs(unittest.TestCase):
         pip.assert_not_called()
 
 
+class ReleaseNotes(unittest.TestCase):
+    BODY = '## Title\n- uses `code` and **bold**\n<!-- lang: Português -->\n- em português\n'
+
+    def test_picks_language_and_strips_markdown(self):
+        self.assertEqual(bootstrap.notes_for_language(self.BODY, 'Português'), '- em português')
+        self.assertEqual(bootstrap.notes_for_language(self.BODY, 'English'), 'Title\n- uses code and bold')
+
+    def test_unknown_language_falls_back_to_english(self):
+        self.assertIn('Title', bootstrap.notes_for_language(self.BODY, 'Türkçe'))
+
+
 if __name__ == '__main__':
     unittest.main()
