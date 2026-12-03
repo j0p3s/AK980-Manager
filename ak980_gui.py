@@ -194,7 +194,8 @@ class App(tk.Tk):
         dpi.init(self)                                  # before any widget: sizes below are in 100 % units
         debuglog.init()
         self.report_callback_exception = lambda et, ev, tb: debuglog.log('UI ERROR: %s' % ''.join(__import__('traceback').format_exception(et, ev, tb)))
-        self.title('Ajazz AK980 V2 Manager')
+        from version import VERSION
+        self.title('Ajazz AK980 V2 Manager %s' % VERSION)
         self._place(1240, 820, 1100, 740)
         theme.setup(self)
         try:
