@@ -133,7 +133,8 @@ def release_info(tag=None):
         with _open(url) as r:
             rel = json.load(r)
         return str(rel.get('tag_name', '')), str(rel.get('body') or '')
-    except Exception:
+    except Exception as e:                 # offline is normal; anything else is worth a line in bootstrap.log
+        log('release lookup failed: %r' % (e,))
         return None
 
 

@@ -99,6 +99,19 @@ class Listener(threading.Thread):
 
 # ---------------------------------------------------------------------------------------------- the actions
 TYPES = ['Open program', 'Open website', 'Open file', 'Send text']
+LAUNCHING = ('Open program', 'Open file')         # the types that start something on this PC
+
+
+def launching_actions(keymap):
+    """'Type: value' lines for every key in a keymap ({'top': {...}, 'fn': {...}}) set to open a program or file. Used to warn before
+    importing a profile or restoring a backup from somewhere else, since those keys would start that program when pressed."""
+    out = []
+    for layer in (keymap.values() if isinstance(keymap, dict) else ()):
+        for e in (layer.values() if isinstance(layer, dict) else ()):
+            a = e.get('action') if isinstance(e, dict) else None
+            if isinstance(a, dict) and a.get('type') in LAUNCHING:
+                out.append('%s: %s' % (a['type'], str(a.get('value', ''))[:120]))
+    return out
 
 
 def _is_admin():

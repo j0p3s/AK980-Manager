@@ -5,6 +5,7 @@ import threading
 import tkinter as tk
 
 import ak980
+import debuglog
 import i18n
 import live
 import pages
@@ -139,12 +140,14 @@ class ConnectionPage(Page):
             try:
                 wired = bool(ak980.find_path() or ak980.find_path('mi_02', ak980.NEW_FIRMWARE_PID))
                 dongle = bool(ak980.find_path(pid=ak980.DONGLE_PID))
-            except Exception:                    # never leave the rows on 'checking...'
+            except Exception as e:               # never leave the rows on 'checking...'
+                debuglog.error('home: device lookup', e)
                 wired = dongle = False
             try:
                 import battery
                 found = battery.read()
-            except Exception:
+            except Exception as e:
+                debuglog.error('home: battery read', e)
                 found = []
             self.app.post(lambda: self._show(wired, dongle, found))
         threading.Thread(target=work, daemon=True).start()

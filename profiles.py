@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 import pages
+import pcactions
 from pages import DATA, KEYMAP_FILE, LIGHT_FILE, MACRO_FILE, PERKEY_FILE, Page, load_json, save_json
 from theme import C, Btn, Card, label, listbox
 
@@ -204,6 +205,11 @@ class ProfilesPage(Page):
             messagebox.showerror('Import profile', err)
             return
         n = safe_name(os.path.splitext(os.path.basename(src))[0]) or 'Imported'
+        risky = pcactions.launching_actions(d.get('keymap'))
+        if risky and not messagebox.askyesno('Import profile', 'This profile has keys that open programs or files on this PC:\n\n%s%s\n\n'
+                                             'Only import it if you trust where it came from. Import anyway?'
+                                             % ('\n'.join(risky[:8]), '\n...' if len(risky) > 8 else '')):
+            return
         if os.path.exists(path_of(n)) and not messagebox.askyesno('Import profile', 'A profile called "%s" exists. Replace it?' % n):
             return
         save_json(path_of(n), d)

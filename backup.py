@@ -47,6 +47,25 @@ def check(path):
         raise ValueError('this is not a zip file')
 
 
+def launching_actions(path):
+    """Keys inside a (checked) backup that are set to open a program or file - see pcactions.launching_actions. [] when none or unreadable."""
+    import json
+    import pcactions
+    out = []
+    try:
+        with zipfile.ZipFile(path) as z:
+            for i in z.infolist():
+                if i.filename == 'keymap.json' or i.filename.startswith('profiles/'):
+                    try:
+                        d = json.loads(z.read(i).decode('utf-8'))
+                    except (ValueError, UnicodeDecodeError):
+                        continue
+                    out += pcactions.launching_actions(d.get('keymap', d) if isinstance(d, dict) else None)
+    except (OSError, zipfile.BadZipFile):
+        return []
+    return out
+
+
 def restore(path, root=DATA):
     """Unpack a backup over the settings folder. Existing files with the same names are replaced; others are kept."""
     names = check(path)
