@@ -2,7 +2,7 @@
 # Copyright (C) 2026 j0p3s. GPL-3.0-or-later (see LICENSE). Not affiliated with or endorsed by AJAZZ.
 """First-run setup and automatic updates. Standard library only, so it can run before anything else is installed.
 
-  ensure_dependencies()  installs missing Python packages (pip) on first run, and upgrades them about once a week
+  ensure_dependencies()  installs missing Python packages (pip) on first run, and upgrades them (within bounded version ranges) only on request
   self_update()          downloads the newest version of this program from GitHub (checked every few hours)
   run_startup()          both, with a small "Setting up" window; called by the launchers before the app is imported
 
@@ -35,7 +35,8 @@ REPO = 'j0p3s/AK980-Manager'
 BRANCH = 'main'
 # pip package -> module name to test. Pillow = screen tab, numpy + soundcard = Music Rhythm.
 PACKAGES = {'pillow': 'PIL', 'numpy': 'numpy', 'soundcard': 'soundcard'}
-PIP_UPGRADE_EVERY = 7 * 24 * 3600
+# what pip is actually asked for: a bounded range per package, so a surprise new major version is never pulled in unattended
+PACKAGE_SPECS = {'pillow': 'pillow>=10,<13', 'numpy': 'numpy>=1.26,<3', 'soundcard': 'soundcard>=0.4.6,<0.5'}
 SELF_UPDATE_EVERY = 6 * 3600
 # only these are ever replaced by a self-update; user settings live in %APPDATA% and are never touched
 UPDATE_EXT = ('.py', '.pyw', '.md', '.txt', '.bat', '.ps1', '.ico', '.json')   # .json: web_keylist.json (firmware 769/770 key table)
@@ -90,7 +91,7 @@ def _pip(args, timeout=300):
 
 
 def ensure_dependencies(progress=None, force_upgrade=False):
-    """Install what is missing; upgrade everything about once a week. Returns the list of packages still missing."""
+    """Install what is missing (bounded versions); upgrade only when asked. Returns the list of packages still missing."""
     say = progress or (lambda m: None)
     if FROZEN:                          # the .exe carries its packages; they are updated with the program
         return []
@@ -104,15 +105,15 @@ def ensure_dependencies(progress=None, force_upgrade=False):
     missing = [p for p, m in PACKAGES.items() if not _have(m)]
     if missing:
         say('First run: installing %s...' % ', '.join(missing))
-        if not _pip(['install'] + missing):
+        if not _pip(['install'] + [PACKAGE_SPECS[p] for p in missing]):
             for p in missing:           # one by one, so a single failure does not block the others
                 if not _have(PACKAGES[p]):
-                    _pip(['install', p])
+                    _pip(['install', PACKAGE_SPECS[p]])
         missing = [p for p, m in PACKAGES.items() if not _have(m)]
     st = _state()
-    if (force_upgrade or time.time() - st.get('pip_upgraded', 0) > PIP_UPGRADE_EVERY) and not missing:
+    if force_upgrade and not missing:   # never on a timer: upgrades only on request, and only within the bounded ranges above
         say('Checking for updated components...')
-        if _pip(['install', '--upgrade'] + list(PACKAGES), timeout=600):
+        if _pip(['install', '--upgrade'] + list(PACKAGE_SPECS.values()), timeout=600):
             st['pip_upgraded'] = time.time()
             _save_state(st)
     if missing:
@@ -182,12 +183,12 @@ def self_update(progress=None, force=False):
         return 'skipped'
     if FROZEN:
         return _update_exe(st, say)
-    try:
-        with _open('https://api.github.com/repos/%s/commits/%s' % (REPO, BRANCH)) as r:
-            sha = json.load(r)['sha']
-    except Exception as e:
-        log('update check failed: %s' % e)
+    # Only published releases are installed (never the moving head of the branch): a stray or malicious push to `main` is not shipped.
+    info = release_info()
+    if not info or not re.fullmatch(r'[A-Za-z0-9._-]{1,40}', info[0]):
+        log('update check failed: no usable release tag')
         return 'offline'
+    sha = info[0]                                          # the release tag; kept in the state file under the old 'sha' key
     st['checked'] = time.time()
     if sha == st.get('sha'):
         _save_state(st)
@@ -195,15 +196,17 @@ def self_update(progress=None, force=False):
     say('Downloading the newest version...')
     tmp = tempfile.mkdtemp(prefix='ak980_upd_')
     try:
-        with _open('https://github.com/%s/archive/%s.zip' % (REPO, sha), timeout=60) as r:
+        with _open('https://github.com/%s/archive/refs/tags/%s.zip' % (REPO, sha), timeout=60) as r:
             data = r.read()
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             root = z.namelist()[0].split('/')[0] + '/'
             files = {}
             for n in z.namelist():
+                if not n.startswith(root):
+                    raise ValueError('unexpected entry outside the archive root: %r' % n)
                 rel = n[len(root):]
                 d = os.path.dirname(rel)
-                if rel and not n.endswith('/') and d in UPDATE_DIRS and rel.lower().endswith(UPDATE_EXT) and '..' not in rel:
+                if rel and not n.endswith('/') and d in UPDATE_DIRS and rel.lower().endswith(UPDATE_EXT) and safe_member(rel):
                     blob = z.read(n)
                     if rel.lower().endswith(('.bat', '.cmd')):      # cmd.exe needs CRLF line endings (the zip has LF)
                         blob = blob.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
@@ -224,7 +227,7 @@ def self_update(progress=None, force=False):
         done = []
         try:
             for rel, blob in files.items():
-                dst = os.path.join(APP_DIR, rel)
+                dst = confined_path(APP_DIR, rel)
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 if os.path.exists(dst):
                     os.makedirs(os.path.dirname(os.path.join(backup, rel)), exist_ok=True)
@@ -248,6 +251,38 @@ def self_update(progress=None, force=False):
         return 'offline'
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+_RELAUNCH_CODE = 'import subprocess, sys, time; time.sleep(3); subprocess.Popen(sys.argv[1:], close_fds=True)'
+
+
+def relaunch_later(argv, delay_ping=4):
+    """Start `argv` again a few seconds from now, detached from this process. No shell string is ever built from the arguments:
+    from source a tiny Python helper receives them as a list; the packaged exe (which cannot run `-c`) passes its path to cmd
+    through an environment variable that is expanded late (!VAR!), so characters like & ^ % in a path stay inert."""
+    flags = NO_WINDOW | 0x00000200
+    if FROZEN:
+        env = dict(os.environ, AK980_RELAUNCH=argv[0])
+        subprocess.Popen(['cmd', '/v:on', '/c', 'ping -n %d 127.0.0.1 >nul & start "" "!AK980_RELAUNCH!"' % int(delay_ping)],
+                         env=env, creationflags=flags, close_fds=True)
+    else:
+        subprocess.Popen([argv[0], '-c', _RELAUNCH_CODE] + list(argv), creationflags=flags, close_fds=True)
+
+
+def safe_member(name):
+    """True when an archive entry name is a plain relative path: no drive, absolute or UNC part, no '..' component, no backslash, no NUL."""
+    if not name or '\x00' in name or '\\' in name or name.startswith('/') or ':' in name:
+        return False
+    return not any(part in ('..', '.') for part in name.split('/'))
+
+
+def confined_path(base, rel):
+    """os.path.join(base, rel), refusing anything that resolves outside `base`."""
+    base_r = os.path.realpath(base)
+    dst = os.path.realpath(os.path.join(base_r, rel))
+    if os.path.commonpath([base_r, dst]) != base_r:
+        raise ValueError('path escapes the target folder: %r' % rel)
+    return dst
 
 
 def _vtuple(v):
@@ -278,17 +313,22 @@ def _update_exe(st, say):
         tmp = tempfile.mkdtemp(prefix='ak980_exe_')
         with _open(assets[zname], timeout=120) as r:
             data = r.read()
-        if zname + '.sha256' in assets:         # published next to the zip: refuse a download that does not match
-            import hashlib
-            with _open(assets[zname + '.sha256']) as r:
-                want = r.read().decode().split()[0].lower()
-            if hashlib.sha256(data).hexdigest() != want:
-                raise ValueError('checksum mismatch')
+        if zname + '.sha256' not in assets:     # the checksum is mandatory: no checksum, no update (fail closed)
+            raise ValueError('release has no %s.sha256; refusing to install an unverified download' % zname)
+        import hashlib
+        with _open(assets[zname + '.sha256']) as r:
+            want = r.read().decode().split()[0].lower()
+        if hashlib.sha256(data).hexdigest() != want:
+            raise ValueError('checksum mismatch')
         new = os.path.join(tmp, 'new')
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            for n in z.namelist():
-                if '..' in n or n.startswith('/') or ':' in n:
+            for info in z.infolist():
+                if not safe_member(info.filename):
                     raise ValueError('unsafe path in archive')
+                if (info.external_attr >> 16) & 0o170000 == 0o120000:      # a symlink entry
+                    raise ValueError('symlink in archive')
+            for info in z.infolist():
+                confined_path(new, info.filename)
             z.extractall(new)
         root = new
         entries = os.listdir(new)
