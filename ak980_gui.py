@@ -583,7 +583,8 @@ class App(tk.Tk):
         """Restart the program; at start it installs the newer release and comes back up."""
         if self.streaming and not auto and not messagebox.askyesno('Update', 'An effect is running; the update stops it. Continue?'):
             return
-        subprocess.Popen('ping -n 4 127.0.0.1 >nul & start "" "%s"' % sys.executable, shell=True, creationflags=NO_WINDOW, close_fds=True)
+        import bootstrap
+        bootstrap.relaunch_later([sys.executable])
         self.quit_app()
 
     def restart_app(self):
@@ -592,8 +593,8 @@ class App(tk.Tk):
         if self.streaming and not messagebox.askyesno('Update', 'An effect is running; the update stops it. Continue?'):
             return
         if not getattr(sys, 'frozen', False):
-            cmd = subprocess.list2cmdline([sys.executable] + sys.argv)
-            subprocess.Popen('ping -n 4 127.0.0.1 >nul & start "" ' + cmd, shell=True, creationflags=NO_WINDOW, close_fds=True)
+            import bootstrap
+            bootstrap.relaunch_later([sys.executable] + sys.argv)
         self.quit_app()
 
     def _live_kb(self):
