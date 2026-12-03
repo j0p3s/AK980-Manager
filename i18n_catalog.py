@@ -311,6 +311,8 @@ ENTRIES = {
     'Colour style': ('Estilo de cor', 'Style de couleur', 'Estilo de color', 'Renk stili'),
     'Single colour': ('Cor única', 'Couleur unique', 'Color único', 'Tek renk'),
     'Could not start recording: %s': ('Não foi possível iniciar a gravação: %s', "Impossible de démarrer l'enregistrement : %s", 'No se pudo iniciar la grabación: %s', 'Kayıt başlatılamadı: %s'),
+    'Restart': ('Reiniciar', 'Redémarrer', 'Reiniciar', 'Yeniden başlat'),
+    'An effect is running; restarting stops it. Continue?': ('Está a decorrer um efeito; reiniciar interrompe-o. Continuar?', "Un effet est en cours ; le redémarrage l'arrête. Continuer ?", 'Hay un efecto en marcha; reiniciar lo detiene. ¿Continuar?', 'Bir efekt çalışıyor; yeniden başlatmak onu durdurur. Devam edilsin mi?'),
     'Language saved: restart the program to apply it': ('Idioma guardado: reinicie o programa para o aplicar', "Langue enregistrée : redémarrez le programme pour l'appliquer", 'Idioma guardado: reinicie el programa para aplicarlo', 'Dil kaydedildi: uygulamak için programı yeniden başlatın'),
     'Update setting saved': ('Definição de atualização guardada', 'Réglage de mise à jour enregistré', 'Ajuste de actualización guardado', 'Güncelleme ayarı kaydedildi'),
     'Diagnostics': ('Diagnóstico', 'Diagnostic', 'Diagnóstico', 'Tanılama'),

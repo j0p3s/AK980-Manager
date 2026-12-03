@@ -1699,8 +1699,7 @@ class SystemPage(Page):
         self.lang = ttk.Combobox(grow, values=list(i18n.LANGUAGES), state='readonly', width=18)
         self.lang.set(appsettings.get('language'))
         self.lang.grid(row=0, column=1, padx=14)
-        self.lang.bind('<<ComboboxSelected>>', lambda e: (appsettings.set('language', self.lang.get()),
-                                                          self.app.status_msg('Language saved: restart the program to apply it', 'ok')))
+        self.lang.bind('<<ComboboxSelected>>', lambda e: self._language_chosen(self.lang.get()))
         label(grow, 'Updates', 10, False, C['muted'], C['card']).grid(row=1, column=0, sticky='w', pady=4)
         self.upd_mode = ttk.Combobox(grow, values=['Update automatically', 'Let me know', 'Off'], state='readonly', width=22)
         self.upd_mode.set(appsettings.get('updates'))
@@ -1878,6 +1877,15 @@ class SystemPage(Page):
             messagebox.showerror('Restore', 'Could not restore: %s' % e)
             return
         self.app.quit_app()
+
+    def _language_chosen(self, language):
+        """Save the language and restart the program right away so every text switches to it."""
+        import appsettings
+        if language == appsettings.get('language'):
+            return
+        appsettings.set('language', language)
+        if not self.app.restart_app(relaunch=True, question='An effect is running; restarting stops it. Continue?'):
+            self.app.status_msg('Language saved: restart the program to apply it', 'ok')
 
     def sync_clock(self):
         if self.app.require_kb():

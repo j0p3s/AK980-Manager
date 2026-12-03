@@ -588,15 +588,16 @@ class App(tk.Tk):
         bootstrap.relaunch_later([sys.executable])
         self.quit_app()
 
-    def restart_app(self):
+    def restart_app(self, relaunch=False, question='An effect is running; the update stops it. Continue?'):
         """Close the manager and start it again (a downloaded update is applied while it restarts). The packaged exe's update helper
         restarts it by itself once it has staged an update, so there it only has to quit; from source it starts a new copy after a pause."""
-        if self.streaming and not messagebox.askyesno('Update', 'An effect is running; the update stops it. Continue?'):
-            return
-        if not getattr(sys, 'frozen', False):
+        if self.streaming and not messagebox.askyesno('Restart', question):
+            return False
+        if relaunch or not getattr(sys, 'frozen', False):          # `relaunch`: start again even from the .exe (e.g. after a language change)
             import bootstrap
             bootstrap.relaunch_later([sys.executable] + sys.argv)
         self.quit_app()
+        return True
 
     def _live_kb(self):
         kb = self.kb
